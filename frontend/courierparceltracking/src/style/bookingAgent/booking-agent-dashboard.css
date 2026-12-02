@@ -136,31 +136,6 @@
   width: 2rem;
 }
 
-.booking-agent-summary-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-
-.booking-agent-summary-grid div {
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-border);
-  border-radius: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding: 1rem;
-}
-
-.booking-agent-summary-grid span {
-  color: var(--color-muted);
-  font-size: 0.85rem;
-}
-
-.booking-agent-summary-grid strong {
-  font-size: 1.5rem;
-}
-
 .booking-agent-list-card__header {
   align-items: center;
   display: flex;

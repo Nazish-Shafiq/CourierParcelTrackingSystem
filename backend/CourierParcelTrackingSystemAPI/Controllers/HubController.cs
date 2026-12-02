@@ -155,7 +155,7 @@ public class HubController : ControllerBase
         );
     }
 
-    // Extract logged-in user's ID from JWT claims.
+    // Extract logged-in user's ID from JWT claims.ClaimTypes.NameIdentifier
     private int? GetCurrentUserId()
     {
         var userIdClaim = User.FindFirst(

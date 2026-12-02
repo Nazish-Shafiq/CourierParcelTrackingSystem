@@ -322,16 +322,15 @@ function AiOperationsSection() {
             <div><span>On-time deliveries</span><strong>{modelStatus.onTimeDeliveries}</strong></div>
             <div><span>Delayed deliveries</span><strong>{modelStatus.delayedDeliveries}</strong></div>
             <div><span>On-time delivery rate</span><strong>{formatPercent(modelStatus.onTimeDeliveryPercentage)}</strong></div>
-            <div><span>Delayed delivery rate</span><strong>{formatPercent(modelStatus.delayedDeliveryPercentage)}</strong></div>
             <div><span>Average delivery duration</span><strong>{formatDuration(modelStatus.averageDeliveryDurationHours)}</strong></div>
           </div>
           <h3 className="ai-operations__subheading">Training and evaluation</h3>
           <div className="ai-operations__grid">
-            <div><span>Valid training records</span><strong>{modelStatus.validTrainingSamples}</strong></div>
-            <div><span>On-time / delayed</span><strong>{modelStatus.onTimeSamples} / {modelStatus.delayedSamples}</strong></div>
             <div><span>Completed predictions</span><strong>{modelStatus.completedPredictionCount}</strong></div>
-            <div><span>Training status</span><strong>{modelStatus.lastTrainingStatus ?? 'Not attempted'}</strong></div>
             <div><span>Last trained</span><strong>{formatDate(modelStatus.lastTrainedAt)}</strong></div>
+            {!modelStatus.lastTrainingStatus && (
+              <div><span>Training status</span><strong>Not attempted</strong></div>
+            )}
             <div><span>Accuracy</span><strong>{formatEvaluationMetric(modelStatus.accuracy, modelStatus.evaluationAvailable)}</strong></div>
             <div><span>ROC AUC</span><strong>{formatEvaluationMetric(modelStatus.areaUnderRocCurve, modelStatus.evaluationAvailable)}</strong></div>
             <div><span>F1 score</span><strong>{formatEvaluationMetric(modelStatus.f1Score, modelStatus.evaluationAvailable)}</strong></div>

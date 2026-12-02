@@ -92,6 +92,7 @@ public partial class ApplicationDbContext : DbContext
             entity.Property(e => e.PromptKey).HasMaxLength(100);
             entity.Property(e => e.PromptName).HasMaxLength(150);
             entity.Property(e => e.UpdatedAt).HasPrecision(0);
+            entity.Property(e => e.PromptText).HasColumnType("nvarchar(max)");
 
             entity.HasOne(d => d.CreatedByNavigation).WithMany(p => p.AiPromptCreatedByNavigations)
                 .HasForeignKey(d => d.CreatedBy)

@@ -207,14 +207,6 @@ function BookingAgentDashboard() {
               ))}
             </div>
           </DashboardSection>
-
-          <DashboardSection title="Booking activity summary">
-            <div className="booking-agent-summary-grid">
-              <div><span>Bookings loaded</span><strong>{summary.recentBookings.length}</strong></div>
-              <div><span>Registered customers</span><strong>{summary.totalCustomers}</strong></div>
-              <div><span>Current active parcel states</span><strong>{summary.statusOverview.length}</strong></div>
-            </div>
-          </DashboardSection>
         </>
       )}
     </div>

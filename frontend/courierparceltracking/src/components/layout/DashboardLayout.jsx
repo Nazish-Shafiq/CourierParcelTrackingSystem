@@ -5,6 +5,7 @@ import ErrorMessage from '../common/ErrorMessage'
 import Navbar from './Navbar'
 import Sidebar from './Sidebar'
 import { getMyAssignedScreens } from '../../services/screenAssignmentService'
+import ChatbotWidget from '../common/ChatbotWidget'
 import '../../style/layout/dashboard-layout.css'
 
 function DashboardLayout() {
@@ -114,6 +115,7 @@ function DashboardLayout() {
           }} />
         </main>
       </div>
+      <ChatbotWidget />
     </div>
   )
 }

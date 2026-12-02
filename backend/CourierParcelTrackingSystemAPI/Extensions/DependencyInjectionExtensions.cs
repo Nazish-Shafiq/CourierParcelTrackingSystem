@@ -50,6 +50,15 @@ public static class DependencyInjectionExtensions
 
         services.AddScoped<IPasswordHasher<User>, PasswordHasher<User>>();
         services.AddScoped<IAuditLogService, AuditLogService>();
+        // AI Chatbot Repositories
+        services.AddScoped<IAiPromptRepository, AiPromptRepository>();
+        services.AddScoped<IAiRequestRepository, AiRequestRepository>();
+
+        services.AddScoped<IAiModelRepository, AiModelRepository>();
+        services.AddScoped<IChatbotService, ChatbotService>();
+
+        services.AddHttpClient();
+
         return services;
     }
 }

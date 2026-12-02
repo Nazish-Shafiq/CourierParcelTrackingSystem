@@ -15,6 +15,9 @@ public partial class AiPrompt
 
     public string ModuleName { get; set; } = null!;
 
+    // Stores the system prompt instructions sent to Groq.
+    public string? PromptText { get; set; }
+
     public bool IsActive { get; set; }
 
     public DateTime CreatedAt { get; set; }
