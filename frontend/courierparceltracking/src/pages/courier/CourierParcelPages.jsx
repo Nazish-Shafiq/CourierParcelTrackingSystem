@@ -450,6 +450,11 @@ function CourierAssignedParcelsPage() {
                   render: (row) => formatWeight(row.totalWeightKg),
                 },
                 {
+                  key: "routeName",
+                  header: "Route",
+                  render: (row) => row.routeName || "—",
+                },
+                {
                   key: "currentStatus",
                   header: "Status",
                   render: (row) => <StatusBadge status={row.currentStatus} />,

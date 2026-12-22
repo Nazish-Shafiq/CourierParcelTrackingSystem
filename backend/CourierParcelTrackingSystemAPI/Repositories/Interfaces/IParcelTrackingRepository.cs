@@ -1,11 +1,14 @@
 ﻿
 using CourierParcelTrackingSystem.API.DTOs.Common;
 using CourierParcelTrackingSystem.API.Entities;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CourierParcelTrackingSystem.API.Repositories.Interfaces;
 
 public interface IParcelTrackingRepository
 {
+    Task<IDbContextTransaction> BeginStatusUpdateTransactionAsync();
+
     // Get all tracking events with pagination.
     Task<PagedResponseDto<StatusEvent>> GetPagedAsync(
         PaginationRequestDto request,
@@ -21,6 +24,12 @@ public interface IParcelTrackingRepository
         string trackingNumber,
         int? courierUserId = null);
 
+    // Get parcel details and status events through the same Courier access filter.
+    Task<Parcel?> GetParcelForToolAsync(
+        string trackingNumber,
+        int? courierUserId = null,
+        CancellationToken cancellationToken = default);
+
     // Get a parcel for updating its current status.
     Task<Parcel?> GetParcelForUpdateAsync(long parcelId);
 
@@ -31,6 +40,13 @@ public interface IParcelTrackingRepository
     Task<ParcelAssignment?> GetActiveAssignmentForCourierAsync(
         long parcelId,
         int courierId);
+
+    Task<List<ParcelAssignment>> GetActiveAssignmentsForParcelAsync(
+        long parcelId);
+
+    Task<bool> HasPendingAssignmentForCourierAsync(int courierId);
+
+    Task<Courier?> GetCourierForAvailabilityUpdateAsync(int courierId);
 
     // Get an active parcel status.
     Task<ParcelStatus?> GetActiveStatusAsync(int parcelStatusId);

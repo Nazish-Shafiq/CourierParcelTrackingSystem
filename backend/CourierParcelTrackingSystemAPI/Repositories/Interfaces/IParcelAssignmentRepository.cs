@@ -1,11 +1,21 @@
 ﻿
 using CourierParcelTrackingSystem.API.DTOs.Common;
 using CourierParcelTrackingSystem.API.Entities;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace CourierParcelTrackingSystem.API.Repositories.Interfaces;
 
 public interface IParcelAssignmentRepository
 {
+    Task<IDbContextTransaction> BeginAssignmentTransactionAsync();
+
+    Task AcquireAssignmentLocksAsync(
+        IReadOnlyCollection<int> courierIds,
+        IReadOnlyCollection<long> parcelIds);
+
+    Task<(long ParcelId, int CourierId)?> GetAssignmentLockInfoAsync(
+        long assignmentId);
+
     // Get all assignments with pagination.
     Task<PagedResponseDto<ParcelAssignment>> GetPagedAsync(
         PaginationRequestDto request,

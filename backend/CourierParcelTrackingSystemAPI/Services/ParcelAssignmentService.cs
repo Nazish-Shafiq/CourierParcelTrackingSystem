@@ -23,65 +23,136 @@ public class ParcelAssignmentService : IParcelAssignmentService
         AssignParcelRequestDto request,
         int? assignedBy)
     {
-        var parcel = await _repository.GetParcelForAssignmentAsync(
-            request.ParcelId);
+        var assignments = await AssignParcelsAsync(
+            new AssignParcelsRequestDto
+            {
+                ParcelIds = new List<long> { request.ParcelId },
+                CourierId = request.CourierId,
+                AssignmentNotes = request.AssignmentNotes
+            },
+            assignedBy);
 
-        if (parcel == null)
-            throw new KeyNotFoundException(
-                "Parcel not found or inactive.");
+        return assignments[0];
+    }
 
-        ParcelAssignmentHubResolver.EnsureParcelEligibleForInitialAssignment(parcel);
+    public async Task<List<ParcelAssignmentResponseDto>> AssignParcelsAsync(
+        AssignParcelsRequestDto request,
+        int? assignedBy)
+    {
+        if (request.ParcelIds is null || request.ParcelIds.Count == 0)
+        {
+            throw new ArgumentException(
+                "Select at least one parcel to assign.");
+        }
 
-        if (await _repository.HasActiveAssignmentAsync(request.ParcelId))
-            throw new InvalidOperationException(
-                "This parcel already has an active assignment.");
+        if (request.ParcelIds.Count > 5)
+        {
+            throw new ArgumentException(
+                "A maximum of 5 parcels can be assigned to one Courier in a single operation.");
+        }
+
+        if (request.ParcelIds.Any(parcelId => parcelId <= 0))
+        {
+            throw new ArgumentException(
+                "Every selected parcel must have a valid ID.");
+        }
+
+        if (request.ParcelIds.Distinct().Count() != request.ParcelIds.Count)
+        {
+            throw new ArgumentException(
+                "The selected parcel list contains duplicates.");
+        }
+
+        await using var transaction =
+            await _repository.BeginAssignmentTransactionAsync();
+        await _repository.AcquireAssignmentLocksAsync(
+            new[] { request.CourierId },
+            request.ParcelIds);
 
         var courier = await _repository.GetCourierForAssignmentAsync(
             request.CourierId);
-
         if (courier == null)
+        {
             throw new KeyNotFoundException(
                 "Courier not found or inactive.");
-
-        EnsureCourierMatchesOperationalHub(parcel, courier);
+        }
 
         if (!courier.IsAvailable)
+        {
             throw new InvalidOperationException(
-                "The selected courier is not available.");
+                "The selected courier is BUSY and cannot receive another assignment.");
+        }
 
         if (await _repository.HasActiveAssignmentForCourierAsync(
             request.CourierId))
         {
             throw new InvalidOperationException(
-                "The selected courier already has an active assignment.");
+                "The selected courier already has active assignments and cannot receive another assignment.");
         }
 
-        if (!await _repository.IsEligibleForInitialAssignmentAsync(
-            request.ParcelId))
+        var parcels = new List<Parcel>(request.ParcelIds.Count);
+        foreach (var parcelId in request.ParcelIds)
+        {
+            var parcel = await _repository.GetParcelForAssignmentAsync(parcelId);
+            if (parcel == null)
+            {
+                throw new KeyNotFoundException(
+                    $"Parcel {parcelId} was not found or is inactive.");
+            }
+
+            ParcelAssignmentHubResolver.EnsureParcelEligibleForInitialAssignment(
+                parcel);
+
+            if (await _repository.HasActiveAssignmentAsync(parcelId) ||
+                !await _repository.IsEligibleForInitialAssignmentAsync(parcelId))
+            {
+                throw new InvalidOperationException(
+                    $"Parcel {parcel.TrackingNumber} is no longer eligible for assignment or is already assigned.");
+            }
+
+            parcels.Add(parcel);
+        }
+
+        var routeId = parcels[0].RouteId;
+        if (!routeId.HasValue ||
+            parcels.Any(parcel => parcel.RouteId != routeId))
         {
             throw new InvalidOperationException(
-                "The parcel is no longer eligible for courier assignment.");
+                "All selected parcels must belong to the same route.");
         }
 
-        var assignment = new ParcelAssignment
+        foreach (var parcel in parcels)
         {
-            ParcelId = parcel.ParcelId,
-            CourierId = courier.CourierId,
-            AssignedAt = await GetAssignmentTimeAsync(
-                parcel.ParcelId,
-                parcel.CurrentStatus.StatusCode),
-            AssignedBy = assignedBy,
-            AssignmentNotes = request.AssignmentNotes,
-            Parcel = parcel,
-            Courier = courier
-        };
+            EnsureCourierMatchesOperationalHub(parcel, courier);
+        }
+
+        var assignments = new List<ParcelAssignment>(parcels.Count);
+        foreach (var parcel in parcels)
+        {
+            assignments.Add(new ParcelAssignment
+            {
+                ParcelId = parcel.ParcelId,
+                CourierId = courier.CourierId,
+                AssignedAt = await GetAssignmentTimeAsync(
+                    parcel.ParcelId,
+                    parcel.CurrentStatus.StatusCode),
+                AssignedBy = assignedBy,
+                AssignmentNotes = request.AssignmentNotes,
+                Parcel = parcel,
+                Courier = courier
+            });
+        }
 
         courier.IsAvailable = false;
+        foreach (var assignment in assignments)
+        {
+            await _repository.AddAsync(assignment);
+        }
 
-        await _repository.AddAsync(assignment);
         await _repository.SaveChangesAsync();
+        await transaction.CommitAsync();
 
-        return MapToResponse(assignment);
+        return assignments.Select(MapToResponse).ToList();
     }
 
     // Get all assignments with pagination.
@@ -156,12 +227,32 @@ public class ParcelAssignmentService : IParcelAssignmentService
         ReassignParcelRequestDto request,
         int? reassignedBy)
     {
+        var lockInfo = await _repository.GetAssignmentLockInfoAsync(assignmentId);
+        if (!lockInfo.HasValue)
+        {
+            throw new KeyNotFoundException(
+                "Parcel assignment not found.");
+        }
+
+        await using var transaction =
+            await _repository.BeginAssignmentTransactionAsync();
+        await _repository.AcquireAssignmentLocksAsync(
+            new[] { lockInfo.Value.CourierId, request.NewCourierId },
+            new[] { lockInfo.Value.ParcelId });
+
         var currentAssignment = await _repository.GetByIdAsync(
             assignmentId);
 
         if (currentAssignment == null)
             throw new KeyNotFoundException(
                 "Parcel assignment not found.");
+
+        if (currentAssignment.ParcelId != lockInfo.Value.ParcelId ||
+            currentAssignment.CourierId != lockInfo.Value.CourierId)
+        {
+            throw new InvalidOperationException(
+                "This assignment changed while the request was being processed. Refresh and try again.");
+        }
 
         if (currentAssignment.UnassignedAt != null)
             throw new InvalidOperationException(
@@ -234,6 +325,7 @@ public class ParcelAssignmentService : IParcelAssignmentService
 
         await _repository.AddAsync(newAssignment);
         await _repository.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return MapToResponse(newAssignment);
     }
@@ -243,11 +335,31 @@ public class ParcelAssignmentService : IParcelAssignmentService
         long assignmentId,
         int? unassignedBy)
     {
+        var lockInfo = await _repository.GetAssignmentLockInfoAsync(assignmentId);
+        if (!lockInfo.HasValue)
+        {
+            throw new KeyNotFoundException(
+                "Parcel assignment not found.");
+        }
+
+        await using var transaction =
+            await _repository.BeginAssignmentTransactionAsync();
+        await _repository.AcquireAssignmentLocksAsync(
+            new[] { lockInfo.Value.CourierId },
+            new[] { lockInfo.Value.ParcelId });
+
         var assignment = await _repository.GetByIdAsync(assignmentId);
 
         if (assignment == null)
             throw new KeyNotFoundException(
                 "Parcel assignment not found.");
+
+        if (assignment.ParcelId != lockInfo.Value.ParcelId ||
+            assignment.CourierId != lockInfo.Value.CourierId)
+        {
+            throw new InvalidOperationException(
+                "This assignment changed while the request was being processed. Refresh and try again.");
+        }
 
         if (assignment.UnassignedAt != null)
             throw new InvalidOperationException(
@@ -268,6 +380,7 @@ public class ParcelAssignmentService : IParcelAssignmentService
         assignment.Courier.IsAvailable = !courierHasOtherAssignments;
 
         await _repository.SaveChangesAsync();
+        await transaction.CommitAsync();
     }
 
     // Convert entity into response DTO.

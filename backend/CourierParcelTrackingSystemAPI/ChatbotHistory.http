@@ -1,0 +1,38 @@
+@baseUrl = https://localhost:7075
+@token = your-jwt-token
+@conversationId = 1
+
+### Start a conversation (the server creates it and returns its ConversationId)
+POST {{baseUrl}}/api/Chatbot/message
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "message": "How can I check the latest status of a parcel?"
+}
+
+### Continue the conversation using the returned ConversationId
+POST {{baseUrl}}/api/Chatbot/message
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "conversationId": {{conversationId}},
+  "message": "Where can I find the tracking number?"
+}
+
+### List the authenticated user's conversations
+GET {{baseUrl}}/api/Chatbot/conversations
+Authorization: Bearer {{token}}
+
+### Read messages from one of the authenticated user's conversations
+GET {{baseUrl}}/api/Chatbot/conversations/{{conversationId}}/messages
+Authorization: Bearer {{token}}
+
+### Soft-delete a conversation owned by the authenticated user
+DELETE {{baseUrl}}/api/Chatbot/conversations/{{conversationId}}
+Authorization: Bearer {{token}}
+
+### A conversation owned by another user or a deleted conversation returns 404
+GET {{baseUrl}}/api/Chatbot/conversations/999999/messages
+Authorization: Bearer {{token}}

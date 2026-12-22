@@ -1,5 +1,7 @@
 ﻿
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using CourierParcelTrackingSystem.API.Entities;
 using CourierParcelTrackingSystem.API.DTOs.Common;
 using CourierParcelTrackingSystem.API.Repositories.Interfaces;
@@ -15,6 +17,63 @@ public class ParcelAssignmentRepository : IParcelAssignmentRepository
     public ParcelAssignmentRepository(ApplicationDbContext context)
     {
         _context = context;
+    }
+
+    public Task<IDbContextTransaction> BeginAssignmentTransactionAsync() =>
+        _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+
+    public async Task AcquireAssignmentLocksAsync(
+        IReadOnlyCollection<int> courierIds,
+        IReadOnlyCollection<long> parcelIds)
+    {
+        var resources = parcelIds
+            .Select(parcelId => $"ParcelAssignment:Parcel:{parcelId}")
+            .Concat(courierIds.Select(courierId =>
+                $"ParcelAssignment:Courier:{courierId}"))
+            .OrderBy(resource => resource, StringComparer.Ordinal);
+
+        foreach (var resource in resources)
+        {
+            await using var command = _context.Database
+                .GetDbConnection()
+                .CreateCommand();
+            command.Transaction = _context.Database
+                .CurrentTransaction?
+                .GetDbTransaction();
+            command.CommandText =
+                "DECLARE @result int; " +
+                "EXEC @result = sys.sp_getapplock " +
+                "@Resource = @resource, @LockMode = 'Exclusive', " +
+                "@LockOwner = 'Transaction', @LockTimeout = 10000; " +
+                "SELECT @result;";
+
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@resource";
+            parameter.DbType = DbType.String;
+            parameter.Value = resource;
+            command.Parameters.Add(parameter);
+
+            var result = Convert.ToInt32(await command.ExecuteScalarAsync());
+            if (result < 0)
+            {
+                throw new InvalidOperationException(
+                    "Could not safely lock the selected Courier and parcels for assignment. Please retry.");
+            }
+        }
+    }
+
+    public async Task<(long ParcelId, int CourierId)?> GetAssignmentLockInfoAsync(
+        long assignmentId)
+    {
+        var assignment = await _context.ParcelAssignments
+            .AsNoTracking()
+            .Where(item => item.ParcelAssignmentId == assignmentId)
+            .Select(item => new { item.ParcelId, item.CourierId })
+            .FirstOrDefaultAsync();
+
+        return assignment is null
+            ? null
+            : (assignment.ParcelId, assignment.CourierId);
     }
 
     // Get all assignment records with pagination.

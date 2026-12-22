@@ -52,6 +52,22 @@ public class ParcelAssignmentController : ControllerBase
             response);
     }
 
+    // POST: api/parcel-assignments/batch
+    // Assign up to five parcels from one route to the same courier.
+    [HttpPost("batch")]
+    [ScreenAccess("/dispatch/assign")]
+    public async Task<ActionResult<ApiResponse<List<ParcelAssignmentResponseDto>>>> AssignParcels(
+        [FromBody] AssignParcelsRequestDto request)
+    {
+        var result = await _service.AssignParcelsAsync(
+            request,
+            GetCurrentUserId());
+
+        return Ok(ApiResponse<List<ParcelAssignmentResponseDto>>.Ok(
+            result,
+            $"{result.Count} parcel(s) assigned successfully."));
+    }
+
     // GET: api/parcel-assignments
     // Get all assignments with pagination.
     [HttpGet]

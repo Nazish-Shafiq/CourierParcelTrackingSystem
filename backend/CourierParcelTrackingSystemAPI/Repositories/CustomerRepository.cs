@@ -59,6 +59,33 @@ public class CustomerRepository : ICustomerRepository
                 c.CustomerId == id && !c.IsDeleted);
     }
 
+    public Task<Customer?> GetByCustomerCodeWithBookingsAsync(
+        string customerCode) =>
+        _context.Customers
+            .AsNoTracking()
+            .Where(customer =>
+                customer.CustomerCode == customerCode &&
+                !customer.IsDeleted)
+            .Include(customer => customer.Parcels.Where(parcel =>
+                !parcel.IsDeleted))
+                .ThenInclude(parcel => parcel.CurrentStatus)
+            .Include(customer => customer.Parcels.Where(parcel =>
+                !parcel.IsDeleted))
+                .ThenInclude(parcel => parcel.Route)
+                    .ThenInclude(route => route!.OriginHub)
+            .Include(customer => customer.Parcels.Where(parcel =>
+                !parcel.IsDeleted))
+                .ThenInclude(parcel => parcel.Route)
+                    .ThenInclude(route => route!.DestinationHub)
+            .Include(customer => customer.Parcels.Where(parcel =>
+                !parcel.IsDeleted))
+                .ThenInclude(parcel => parcel.StatusEvents
+                    .OrderByDescending(statusEvent => statusEvent.EventAt)
+                    .ThenByDescending(statusEvent => statusEvent.StatusEventId)
+                    .Take(1))
+            .AsSplitQuery()
+            .FirstOrDefaultAsync();
+
     // Check whether email already exists.
     public async Task<bool> EmailExistsAsync(
         string email,

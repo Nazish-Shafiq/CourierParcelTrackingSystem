@@ -12,6 +12,10 @@ public interface IParcelAssignmentService
         AssignParcelRequestDto request,
         int? assignedBy);
 
+    Task<List<ParcelAssignmentResponseDto>> AssignParcelsAsync(
+        AssignParcelsRequestDto request,
+        int? assignedBy);
+
     Task<PagedResponseDto<ParcelAssignmentResponseDto>> GetPagedAsync(
         PaginationRequestDto request,
         bool? activeOnly);

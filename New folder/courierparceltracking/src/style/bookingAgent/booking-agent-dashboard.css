@@ -1,0 +1,207 @@
+.role-dashboard--booking-agent {
+  --dashboard-accent: var(--color-brand);
+}
+
+.booking-agent-page {
+  align-items: start;
+  display: grid;
+  gap: 1.5rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.booking-agent-form-card,
+.booking-agent-list-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  padding: 1.5rem;
+}
+
+.booking-agent-form-card--compact {
+  max-width: 900px;
+}
+
+.booking-agent-form {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.booking-agent-form--inline {
+  align-items: end;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.booking-agent-form__section {
+  border-top: 1px solid var(--color-border);
+  padding-top: 1rem;
+}
+
+.booking-agent-form__section h3 {
+  color: var(--color-text);
+  font-size: 1rem;
+  margin: 0 0 1rem;
+}
+
+.booking-agent-form__grid {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.booking-agent-form__full-width {
+  grid-column: 1 / -1;
+}
+
+.booking-agent-form__actions,
+.booking-agent-confirmation__actions,
+.booking-agent-list-card__footer {
+  display: flex;
+  gap: 0.75rem;
+  justify-content: flex-start;
+}
+
+.booking-agent-confirmation {
+  background: var(--color-info-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  padding: 1.5rem;
+}
+
+.booking-agent-confirmation h3 {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+}
+
+.booking-agent-confirmation__message {
+  margin: 0 0 1rem;
+}
+
+.booking-agent-confirmation__details {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.booking-agent-confirmation__details div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.booking-agent-confirmation__details dt {
+  color: var(--color-muted);
+  font-weight: 600;
+}
+
+.booking-agent-confirmation__details dd {
+  margin: 0;
+}
+
+.booking-agent-quick-links {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
+.booking-agent-quick-link {
+  align-items: center;
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  color: var(--color-text);
+  display: inline-flex;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  text-decoration: none;
+  transition: all 0.2s ease;
+}
+
+.booking-agent-quick-link:hover {
+  border-color: var(--color-brand-hover);
+  box-shadow: 0 0.6rem 1.25rem rgb(23 37 84 / 8%);
+  text-decoration: none;
+}
+
+.booking-agent-quick-link__icon {
+  align-items: center;
+  background: var(--color-info-bg);
+  border-radius: 10px;
+  color: var(--color-brand);
+  display: inline-flex;
+  height: 2rem;
+  justify-content: center;
+  width: 2rem;
+}
+
+.booking-agent-list-card__header {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.booking-agent-timeline {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1rem;
+}
+
+.booking-agent-timeline__item {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: 12px minmax(0, 1fr);
+}
+
+.booking-agent-timeline__marker {
+  background: linear-gradient(180deg, var(--color-brand), var(--color-success));
+  border-radius: 999px;
+  height: 100%;
+  min-height: 12px;
+  margin-top: 0.25rem;
+}
+
+.booking-agent-timeline__content {
+  background: var(--color-surface-subtle);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 0.9rem 1rem;
+}
+
+.booking-agent-timeline__row {
+  align-items: center;
+  display: flex;
+  gap: 0.75rem;
+  justify-content: space-between;
+  margin-bottom: 0.4rem;
+}
+
+.booking-agent-success-banner {
+  background: var(--color-success-bg);
+  border: 1px solid var(--color-success);
+  border-radius: 12px;
+  color: var(--color-success);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-top: 1rem;
+  padding: 1rem 1.2rem;
+}
+
+@media (max-width: 768px) {
+  .booking-agent-page {
+    grid-template-columns: 1fr;
+  }
+
+  .booking-agent-form__actions,
+  .booking-agent-confirmation__actions,
+  .booking-agent-list-card__footer,
+  .booking-agent-list-card__header,
+  .booking-agent-timeline__row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

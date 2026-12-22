@@ -15,6 +15,9 @@ public interface ICustomerRepository
     // Get customer by ID.
     Task<Customer?> GetByIdAsync(int id);
 
+    // Get a customer and their non-deleted parcel booking history by code.
+    Task<Customer?> GetByCustomerCodeWithBookingsAsync(string customerCode);
+
     // Check duplicate email.
     Task<bool> EmailExistsAsync(
         string email,

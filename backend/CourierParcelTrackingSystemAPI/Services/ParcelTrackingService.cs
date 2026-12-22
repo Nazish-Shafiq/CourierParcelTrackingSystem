@@ -6,7 +6,7 @@ using CourierParcelTrackingSystem.API.Repositories.Interfaces;
 using CourierParcelTrackingSystem.API.Services.Interfaces;
 using RouteEntity = CourierParcelTrackingSystem.API.Entities.Route;
 
-namespace CourierParcelTrackingSystem.API.Services.Implementations;
+namespace CourierParcelTrackingSystem.API.Services;
 
 public class ParcelTrackingService : IParcelTrackingService
 {
@@ -56,6 +56,58 @@ public class ParcelTrackingService : IParcelTrackingService
         }
 
         return events.Select(MapToResponse).ToList();
+    }
+
+    public async Task<ParcelTrackingToolDataDto?> GetParcelToolDataAsync(
+        string trackingNumber,
+        int? courierUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(trackingNumber))
+        {
+            throw new ArgumentException("Tracking number is required.");
+        }
+
+        var parcel = await _repository.GetParcelForToolAsync(
+            trackingNumber.Trim(),
+            courierUserId,
+            cancellationToken);
+        if (parcel is null)
+        {
+            return null;
+        }
+
+        var orderedEvents = parcel.StatusEvents
+            .OrderBy(statusEvent => statusEvent.EventAt)
+            .ThenBy(statusEvent => statusEvent.StatusEventId)
+            .ToList();
+
+        return new ParcelTrackingToolDataDto
+        {
+            TrackingNumber = parcel.TrackingNumber,
+            BookingDate = parcel.BookingDate,
+            ExpectedDeliveryDate = parcel.ExpectedDeliveryDate,
+            DeliveredAt = parcel.DeliveredAt,
+            TotalWeightKg = parcel.TotalWeightKg,
+            CurrentStatusName = parcel.CurrentStatus.StatusName,
+            CurrentStatusCode = parcel.CurrentStatus.StatusCode,
+            RouteName = parcel.Route?.RouteName,
+            OriginHubName = parcel.Route?.OriginHub?.HubName,
+            DestinationHubName = parcel.Route?.DestinationHub?.HubName,
+            CurrentHubName = parcel.CurrentHub?.HubName,
+            LastStatusEventAt = orderedEvents.Count == 0
+                ? null
+                : orderedEvents[^1].EventAt,
+            StatusEvents = orderedEvents
+                .Select(statusEvent => new ParcelTrackingToolEventDto
+                {
+                    StatusName = statusEvent.ParcelStatus.StatusName,
+                    StatusCode = statusEvent.ParcelStatus.StatusCode,
+                    EventAt = statusEvent.EventAt,
+                    HubName = statusEvent.Hub?.HubName
+                })
+                .ToList()
+        };
     }
 
     // Create a tracking event and update current parcel status.
@@ -143,7 +195,12 @@ public class ParcelTrackingService : IParcelTrackingService
                     "Courier not found or inactive.");
         }
 
+        await using var transaction =
+            await _repository.BeginStatusUpdateTransactionAsync();
         var now = DateTime.UtcNow;
+        var isDelivered = status.StatusCode.Equals(
+            "DELIVERED",
+            StringComparison.OrdinalIgnoreCase);
 
         var statusEvent = new StatusEvent
         {
@@ -163,15 +220,59 @@ public class ParcelTrackingService : IParcelTrackingService
         parcel.UpdatedBy = createdBy;
 
         // Update delivery timestamp when parcel is delivered.
-        if (status.StatusCode.Equals(
-            "DELIVERED",
-            StringComparison.OrdinalIgnoreCase))
+        if (isDelivered)
         {
             parcel.DeliveredAt = now;
         }
 
         await _repository.AddStatusEventAsync(statusEvent);
         await _repository.SaveChangesAsync();
+
+        if (isDelivered)
+        {
+            var completedAssignments =
+                await _repository.GetActiveAssignmentsForParcelAsync(
+                    parcel.ParcelId);
+            foreach (var assignment in completedAssignments)
+            {
+                assignment.UnassignedAt = now;
+                assignment.UnassignedBy = createdBy;
+            }
+
+            if (completedAssignments.Count > 0)
+            {
+                await _repository.SaveChangesAsync();
+            }
+
+            foreach (var courierId in completedAssignments
+                .Select(assignment => assignment.CourierId)
+                .Distinct())
+            {
+                var assignedCourier = await _repository
+                    .GetCourierForAvailabilityUpdateAsync(courierId);
+                if (assignedCourier == null)
+                {
+                    throw new InvalidOperationException(
+                        "A courier linked to this delivered parcel could not be found.");
+                }
+
+                var hasPendingAssignments = await _repository
+                    .HasPendingAssignmentForCourierAsync(courierId);
+                assignedCourier.IsAvailable =
+                    assignedCourier.IsActive &&
+                    !assignedCourier.IsDeleted &&
+                    !hasPendingAssignments;
+                assignedCourier.UpdatedAt = now;
+                assignedCourier.UpdatedBy = createdBy;
+            }
+
+            if (completedAssignments.Count > 0)
+            {
+                await _repository.SaveChangesAsync();
+            }
+        }
+
+        await transaction.CommitAsync();
 
         // Load navigation properties for response mapping.
         var trackingHistory = await _repository.GetTrackingHistoryAsync(

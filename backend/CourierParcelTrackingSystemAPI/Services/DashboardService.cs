@@ -3,7 +3,7 @@ using CourierParcelTrackingSystem.API.DTOs.DashboardDTO;
 using CourierParcelTrackingSystem.API.Repositories.Interfaces;
 using CourierParcelTrackingSystem.API.Services.Interfaces;
 
-namespace CourierParcelTrackingSystem.API.Services.Implementations;
+namespace CourierParcelTrackingSystem.API.Services;
 
 public class DashboardService : IDashboardService
 {

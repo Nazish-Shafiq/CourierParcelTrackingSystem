@@ -33,6 +33,14 @@ export async function assignParcel(request) {
   return getResponseData(response.data)
 }
 
+export async function assignParcels(request) {
+  const response = await axiosInstance.post(
+    `${API_PATHS.parcelAssignments}/batch`,
+    request,
+  )
+  return getResponseData(response.data)
+}
+
 export async function reassignParcel(id, request) {
   const response = await axiosInstance.put(
     `${API_PATHS.parcelAssignments}/${id}/reassign`,

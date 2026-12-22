@@ -1,5 +1,6 @@
 
 using CourierParcelTrackingSystem.API.DTOs.Common;
+using CourierParcelTrackingSystem.API.DTOs.Chatbot;
 using CourierParcelTrackingSystem.API.DTOs.CustomerDTO;
 
 namespace CourierParcelTrackingSystem.API.Services.Interfaces;
@@ -14,6 +15,10 @@ public interface ICustomerService
 
     // Get customer by ID.
     Task<CustomerResponseDto?> GetByIdAsync(int id);
+
+    // Get a customer's permitted details and parcel booking history by code.
+    Task<CustomerBookingHistoryToolResponseDto?> GetBookingHistoryByCustomerCodeAsync(
+        string customerCode);
 
     // Create customer.
     Task<CustomerResponseDto> CreateAsync(

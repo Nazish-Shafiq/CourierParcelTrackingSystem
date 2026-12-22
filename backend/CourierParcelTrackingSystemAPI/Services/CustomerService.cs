@@ -1,5 +1,6 @@
 
 using CourierParcelTrackingSystem.API.DTOs.Common;
+using CourierParcelTrackingSystem.API.DTOs.Chatbot;
 using CourierParcelTrackingSystem.API.DTOs.CustomerDTO;
 using CourierParcelTrackingSystem.API.Repositories.Interfaces;
 using CourierParcelTrackingSystem.API.Services.Interfaces;
@@ -41,6 +42,47 @@ public class CustomerService : ICustomerService
         var customer = await _repository.GetByIdAsync(id);
 
         return customer is null ? null : Map(customer);
+    }
+
+    public async Task<CustomerBookingHistoryToolResponseDto?>
+        GetBookingHistoryByCustomerCodeAsync(string customerCode)
+    {
+        var customer = await _repository.GetByCustomerCodeWithBookingsAsync(
+            customerCode);
+        if (customer is null)
+        {
+            return null;
+        }
+
+        var bookings = customer.Parcels
+            .OrderByDescending(parcel => parcel.BookingDate)
+            .ThenByDescending(parcel => parcel.ParcelId)
+            .Select(parcel => new CustomerBookingHistoryParcelToolDto
+            {
+                TrackingNumber = parcel.TrackingNumber,
+                BookingDate = parcel.BookingDate,
+                OriginHub = parcel.Route?.OriginHub.HubName,
+                DestinationHub = parcel.Route?.DestinationHub.HubName,
+                TotalWeightKg = parcel.TotalWeightKg,
+                CurrentStatus = parcel.CurrentStatus.StatusName,
+                CurrentStatusCode = parcel.CurrentStatus.StatusCode,
+                LatestStatusUpdate = parcel.StatusEvents
+                    .Select(statusEvent => (DateTime?)statusEvent.EventAt)
+                    .FirstOrDefault()
+            })
+            .ToList();
+
+        return new CustomerBookingHistoryToolResponseDto
+        {
+            CustomerCode = customer.CustomerCode,
+            FullName = customer.FullName,
+            Email = customer.Email,
+            Phone = customer.Phone,
+            RegisteredAt = customer.CreatedAt,
+            IsActive = customer.IsActive,
+            TotalBookings = bookings.Count,
+            Bookings = bookings
+        };
     }
 
     // Create a new customer.

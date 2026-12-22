@@ -30,6 +30,8 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<AiProvider> AiProviders { get; set; }
     public virtual DbSet<AiRequest> AiRequests { get; set; }
     public virtual DbSet<AuditLog> AuditLogs { get; set; }
+    public virtual DbSet<ChatConversation> ChatConversations { get; set; }
+    public virtual DbSet<ChatMessage> ChatMessages { get; set; }
     public virtual DbSet<Courier> Couriers { get; set; }
     public virtual DbSet<Customer> Customers { get; set; }
     public virtual DbSet<Hub> Hubs { get; set; }
@@ -45,6 +47,8 @@ public partial class ApplicationDbContext : DbContext
     public virtual DbSet<User> Users { get; set; }
     public virtual DbSet<UserRole> UserRoles { get; set; }
     public virtual DbSet<UserScreenPermission> UserScreenPermissions { get; set; }
+
+    public virtual DbSet<KnowledgeDocument> KnowledgeDocuments { get; set; }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -721,6 +725,33 @@ public partial class ApplicationDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserScreenPermissions_User");
+        });
+
+        modelBuilder.Entity<KnowledgeDocument>(entity =>
+        {
+            entity.HasKey(e => e.DocumentId);
+
+            entity.ToTable("KnowledgeDocuments");
+
+            entity.Property(e => e.Title)
+                .HasMaxLength(200);
+
+            entity.Property(e => e.OriginalFileName)
+                .HasMaxLength(255);
+
+            entity.Property(e => e.StoredFileName)
+                .HasMaxLength(255);
+
+            entity.Property(e => e.FileExtension)
+                .HasMaxLength(10);
+
+            entity.Property(e => e.StoragePath)
+                .HasMaxLength(500);
+
+            entity.HasOne(e => e.UploadedByUser)
+                .WithMany()
+                .HasForeignKey(e => e.UploadedByUserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         OnModelCreatingPartial(modelBuilder);

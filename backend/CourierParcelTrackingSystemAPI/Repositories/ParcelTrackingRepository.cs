@@ -1,6 +1,7 @@
 ﻿
 ﻿using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 using CourierParcelTrackingSystem.API.Entities;
 using CourierParcelTrackingSystem.API.DTOs.Common;
@@ -22,6 +23,9 @@ public class ParcelTrackingRepository : IParcelTrackingRepository
         _context = context;
         _auditLogService = auditLogService;
     }
+
+    public Task<IDbContextTransaction> BeginStatusUpdateTransactionAsync() =>
+        _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
 
     // Get all tracking events with pagination.
     public async Task<PagedResponseDto<StatusEvent>> GetPagedAsync(
@@ -105,6 +109,41 @@ public class ParcelTrackingRepository : IParcelTrackingRepository
         return await query.AnyAsync();
     }
 
+    public async Task<Parcel?> GetParcelForToolAsync(
+        string trackingNumber,
+        int? courierUserId = null,
+        CancellationToken cancellationToken = default)
+    {
+        IQueryable<Parcel> query = _context.Parcels
+            .AsNoTracking()
+            .Where(parcel =>
+                parcel.TrackingNumber == trackingNumber &&
+                parcel.IsActive &&
+                !parcel.IsDeleted);
+
+        if (courierUserId.HasValue)
+        {
+            var accessibleParcelIds = GetCourierAccessibleParcels(
+                courierUserId.Value)
+                .Select(parcel => parcel.ParcelId);
+            query = query.Where(parcel =>
+                accessibleParcelIds.Contains(parcel.ParcelId));
+        }
+
+        return await query
+            .Include(parcel => parcel.CurrentStatus)
+            .Include(parcel => parcel.CurrentHub)
+            .Include(parcel => parcel.Route)
+                .ThenInclude(route => route!.OriginHub)
+            .Include(parcel => parcel.Route)
+                .ThenInclude(route => route!.DestinationHub)
+            .Include(parcel => parcel.StatusEvents)
+                .ThenInclude(statusEvent => statusEvent.ParcelStatus)
+            .Include(parcel => parcel.StatusEvents)
+                .ThenInclude(statusEvent => statusEvent.Hub)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     private IQueryable<Parcel> GetCourierAccessibleParcels(int courierUserId) =>
         _context.Parcels.Where(p =>
             p.ParcelAssignments.Any(a =>
@@ -167,6 +206,28 @@ public class ParcelTrackingRepository : IParcelTrackingRepository
                 a.Courier.User.IsActive &&
                 !a.Courier.User.IsDeleted);
     }
+
+    public Task<List<ParcelAssignment>> GetActiveAssignmentsForParcelAsync(
+        long parcelId) =>
+        _context.ParcelAssignments
+            .Include(assignment => assignment.Courier)
+            .Where(assignment =>
+                assignment.ParcelId == parcelId &&
+                assignment.UnassignedAt == null)
+            .ToListAsync();
+
+    public Task<bool> HasPendingAssignmentForCourierAsync(int courierId) =>
+        _context.ParcelAssignments.AnyAsync(assignment =>
+            assignment.CourierId == courierId &&
+            assignment.UnassignedAt == null &&
+            assignment.Parcel.IsActive &&
+            !assignment.Parcel.IsDeleted &&
+            !assignment.Parcel.DeliveredAt.HasValue &&
+            assignment.Parcel.CurrentStatus.StatusCode != "DELIVERED");
+
+    public Task<Courier?> GetCourierForAvailabilityUpdateAsync(int courierId) =>
+        _context.Couriers.FirstOrDefaultAsync(courier =>
+            courier.CourierId == courierId);
 
     // Get an active parcel status.
     public async Task<ParcelStatus?> GetActiveStatusAsync(
@@ -244,11 +305,6 @@ public class ParcelTrackingRepository : IParcelTrackingRepository
             targetStatusCode,
             "DELIVERED",
             StringComparison.OrdinalIgnoreCase);
-        var isDeliveryAttempted = string.Equals(
-            targetStatusCode,
-            "DELIVERY_ATTEMPTED",
-            StringComparison.OrdinalIgnoreCase);
-
         await using (var transaction = await _context.Database
             .BeginTransactionAsync(IsolationLevel.Serializable))
         {
@@ -369,7 +425,7 @@ public class ParcelTrackingRepository : IParcelTrackingRepository
                             : notes.Trim()
                     });
 
-                if (isDelivered || isDeliveryAttempted)
+                if (isDelivered)
                 {
                     var assignmentBefore = await _context.ParcelAssignments
                         .Where(a =>

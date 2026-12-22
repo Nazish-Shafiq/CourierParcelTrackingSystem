@@ -12,7 +12,7 @@ import DataTable from '../../components/tables/DataTable'
 import Pagination from '../../components/tables/Pagination'
 import { useDashboardData } from '../../hooks/useDashboardData'
 import {
-  assignParcel,
+  assignParcels,
   getParcelAssignments,
   reassignParcel,
   unassignParcel,
@@ -44,8 +44,8 @@ function DispatcherAssignParcelPage() {
   // can be removed after a successful assignment.
   const [searchParams, setSearchParams] = useSearchParams()
 
-  const [parcelId, setParcelId] = useState(
-    () => searchParams.get('parcelId') ?? ''
+  const [selectedParcelIds, setSelectedParcelIds] = useState(
+    () => searchParams.get('parcelId') ? [searchParams.get('parcelId')] : [],
   )
   const [courierId, setCourierId] = useState('')
   const [assignmentNotes, setAssignmentNotes] = useState('')
@@ -69,6 +69,12 @@ function DispatcherAssignParcelPage() {
   const options = useDashboardData(loadOptions)
 
   const parcelOptions = options.data?.parcels ?? []
+  const parcelId = selectedParcelIds[0] ?? ''
+  const selectedParcels = selectedParcelIds
+    .map((id) => parcelOptions.find((parcel) => String(parcel.parcelId) === id))
+    .filter(Boolean)
+  const selectedParcelCount = selectedParcels.length
+  const selectedRouteId = selectedParcels[0]?.routeId
   const currentCourierLookup = courierLookup.parcelId === parcelId
     && courierLookup.refreshKey === courierRefreshKey
     ? courierLookup
@@ -134,23 +140,29 @@ function DispatcherAssignParcelPage() {
     setSubmitError('')
     setSuccessMessage('')
 
-    const parcel = parcelOptions.find(
-      (item) => String(item.parcelId) === parcelId
-    )
-
     const courier = courierOptions.find(
       (item) => String(item.courierId) === courierId
     )
 
-    if (!parcel || !courier) {
+    if (selectedParcels.length !== selectedParcelIds.length || !courier) {
       setSubmitError(
-        'Select an available parcel and courier before assigning.'
+        'Select eligible parcels and an available courier before assigning.'
+      )
+      return
+    }
+
+    const routeIds = new Set(
+      selectedParcels.map((parcel) => String(parcel.routeId ?? '')),
+    )
+    if (routeIds.size !== 1 || routeIds.has('')) {
+      setSubmitError(
+        'All selected parcels must have the same valid route.',
       )
       return
     }
 
     const request = {
-      parcelId: parcel.parcelId,
+      parcelIds: selectedParcels.map((parcel) => parcel.parcelId),
       courierId: courier.courierId,
     }
 
@@ -162,18 +174,18 @@ function DispatcherAssignParcelPage() {
 
     try {
       // Send assignment request to the backend.
-      await assignParcel(request)
+      await assignParcels(request)
 
       // Display successful assignment message.
       setSuccessMessage(
-        `Courier ${courier.fullName} was assigned to ${parcel.trackingNumber}.`
+        `${selectedParcels.length} parcel(s) were assigned to ${courier.fullName}: ${selectedParcels.map((parcel) => parcel.trackingNumber).join(', ')}.`
       )
 
       // Clear previous error messages.
       setSubmitError('')
 
       // Clear selected form values.
-      setParcelId('')
+      setSelectedParcelIds([])
       setCourierId('')
       setAssignmentNotes('')
 
@@ -211,7 +223,7 @@ function DispatcherAssignParcelPage() {
             }}
           />
         }
-        description="Assign an unassigned parcel to a courier currently reported as active and available."
+        description="Assign up to five eligible parcels from one route to a courier who is currently available."
         eyebrow="Parcel movement"
         title="Assign Courier"
       />
@@ -286,23 +298,150 @@ function DispatcherAssignParcelPage() {
               onSubmit={handleSubmit}
             >
 
-              <FormSelect
-                id="dispatcher-assign-parcel"
-                label="Unassigned parcel"
-                onChange={(event) => {
-                  setParcelId(event.target.value)
-                  setCourierId('')
-                  setSubmitError('')
-                  setSuccessMessage('')
-                }}
-                options={parcelOptions.map((parcel) => ({
-                  value: String(parcel.parcelId),
-                  label: `${parcel.trackingNumber} — ${parcel.senderName}`,
-                }))}
-                placeholder="Select a parcel"
-                required
-                value={parcelId}
-              />
+              <fieldset className="dispatcher-parcel-options">
+                <legend className="dispatcher-parcel-options__heading">
+                  <span>Eligible Parcels</span>
+                  <span className="dispatcher-parcel-options__counter">
+                    {selectedParcelCount}/5 Selected
+                  </span>
+                </legend>
+                <p className="dispatcher-parcel-options__description">
+                  Select up to five parcels from the same route. Parcels without a route cannot be assigned.
+                </p>
+                <div className="dispatcher-parcel-progress">
+                  <div
+                    aria-label={`${selectedParcelCount} of 5 parcels selected`}
+                    aria-valuemax={5}
+                    aria-valuemin={0}
+                    aria-valuenow={selectedParcelCount}
+                    className="dispatcher-parcel-progress__track"
+                    role="progressbar"
+                  >
+                    <span
+                      className="dispatcher-parcel-progress__fill"
+                      style={{
+                        width: `${(selectedParcelCount / 5) * 100}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+                {parcelOptions.map((parcel) => {
+                  const parcelRouteId = parcel.routeId
+                  const selected = selectedParcelIds.includes(
+                    String(parcel.parcelId),
+                  )
+                  const routeMismatch = selectedParcelIds.length > 0
+                    && String(parcelRouteId ?? '') !== String(selectedRouteId ?? '')
+                  const limitReached = selectedParcelIds.length >= 5
+                  const unavailable = !parcelRouteId
+                  const availabilityLabel = unavailable
+                    ? 'Unavailable'
+                    : routeMismatch
+                      ? 'Different route'
+                      : 'Available'
+
+                  return (
+                    <label
+                      className={[
+                        'dispatcher-parcel-card',
+                        selected && 'dispatcher-parcel-card--selected',
+                        unavailable && 'dispatcher-parcel-card--unavailable',
+                        routeMismatch && 'dispatcher-parcel-card--route-mismatch',
+                      ].filter(Boolean).join(' ')}
+                      key={parcel.parcelId}
+                    >
+                      <input
+                        aria-label={`Select parcel ${parcel.trackingNumber}`}
+                        className="form-check-input dispatcher-parcel-card__checkbox"
+                        checked={selected}
+                        disabled={!selected && (
+                          routeMismatch || limitReached || !parcelRouteId
+                        )}
+                        onChange={(event) => {
+                          const checked = event.target.checked
+                          const parcelKey = String(parcel.parcelId)
+                          setSubmitError('')
+                          if (!checked) {
+                            setSelectedParcelIds((current) => current.filter(
+                              (id) => id !== parcelKey,
+                            ))
+                          } else if (selectedParcelIds.length >= 5) {
+                            setSubmitError(
+                              'A maximum of 5 parcels can be assigned at once.',
+                            )
+                            return
+                          } else {
+                            const firstSelected = parcelOptions.find(
+                              (item) => String(item.parcelId) === selectedParcelIds[0],
+                            )
+                            if (
+                              firstSelected
+                              && String(firstSelected.routeId ?? '')
+                                !== String(parcelRouteId ?? '')
+                            ) {
+                              setSubmitError(
+                                'All selected parcels must belong to the same route.',
+                              )
+                              return
+                            }
+                            setSelectedParcelIds((current) => [
+                              ...current,
+                              parcelKey,
+                            ])
+                            setSubmitError('')
+                          }
+                          setCourierId('')
+                          setSuccessMessage('')
+                        }}
+                        type="checkbox"
+                        value={parcel.parcelId}
+                      />
+                      <span className="dispatcher-parcel-card__content">
+                        <span className="dispatcher-parcel-card__topline">
+                          <strong className="dispatcher-parcel-card__tracking">
+                            {parcel.trackingNumber}
+                          </strong>
+                          <span
+                            className={[
+                              'dispatcher-parcel-card__status',
+                              unavailable
+                                ? 'dispatcher-parcel-card__status--unavailable'
+                                : routeMismatch
+                                  ? 'dispatcher-parcel-card__status--route'
+                                  : 'dispatcher-parcel-card__status--available',
+                            ].join(' ')}
+                          >
+                            {availabilityLabel}
+                          </span>
+                        </span>
+                        <span className="dispatcher-parcel-card__customer">
+                          {parcel.senderName || 'Customer not provided'}
+                        </span>
+                        <span className="dispatcher-parcel-card__route">
+                          <span className="dispatcher-parcel-card__route-name">
+                            {parcel.routeName || 'Route unavailable'}
+                          </span>
+                          <span className="dispatcher-parcel-card__route-stops">
+                            <span>
+                              <span className="dispatcher-parcel-card__route-label">
+                                Origin
+                              </span>
+                              {parcel.originHubName || '—'}
+                            </span>
+                            <span aria-hidden="true" className="dispatcher-parcel-card__route-divider" />
+                            <span>
+                              <span className="dispatcher-parcel-card__route-label">
+                                Destination
+                              </span>
+                              {parcel.destinationHubName || '—'}
+                            </span>
+                          </span>
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </fieldset>
 
               <FormSelect
                 id="dispatcher-assign-courier"
@@ -336,6 +475,7 @@ function DispatcherAssignParcelPage() {
                 <Button
                   disabled={
                     isSubmitting ||
+                    selectedParcelIds.length === 0 ||
                     options.isLoading ||
                     currentCourierLookup.isLoading ||
                     !courierOptions.length

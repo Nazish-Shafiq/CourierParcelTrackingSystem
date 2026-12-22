@@ -20,6 +20,7 @@ export const API_PATHS = Object.freeze({
   parcelDelayPredictions: '/parcel-delay-predictions',
   customerDashboard: '/customer-dashboard',
   chatbot: '/Chatbot/message',
+  chatbotConversations: '/Chatbot/conversations',
   reports: '/reports',
   screenAssignments: '/screen-assignments',
   auditLogs: '/audit-logs',

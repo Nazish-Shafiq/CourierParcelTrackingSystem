@@ -16,6 +16,11 @@ public interface IParcelTrackingService
         string trackingNumber,
         int? courierUserId = null);
 
+    Task<ParcelTrackingToolDataDto?> GetParcelToolDataAsync(
+        string trackingNumber,
+        int? courierUserId = null,
+        CancellationToken cancellationToken = default);
+
     // Add a new tracking event and update parcel's current status.
     Task<ParcelTrackingResponseDto> CreateStatusEventAsync(
         CreateStatusEventRequestDto request,
